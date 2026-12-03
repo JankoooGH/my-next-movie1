@@ -162,6 +162,78 @@ struct WishSearchViewModelTests {
     }
 
     @Test
+    func emptyWishClearsPreviousResults() async {
+        let viewModel = WishSearchViewModel(
+            parseWish: { _ in noMovieFilters },
+            searchByFilters: { _ in [] },
+            searchByText: { _, _ in [testMovies[0]] },
+            currentYear: 2025
+        )
+        viewModel.wish = "a film"
+        await viewModel.search()
+        #expect(viewModel.movies == [testMovies[0]])
+
+        viewModel.wish = " \n\t "
+        await viewModel.search()
+
+        #expect(viewModel.movies.isEmpty)
+        #expect(viewModel.state == .idle)
+        #expect(viewModel.errorMessage.isEmpty)
+    }
+
+    @Test
+    func wishOver200UnicodeScalarsDoesNotCallAIOrSearch() async {
+        var parseCount = 0
+        var searchCount = 0
+        let viewModel = WishSearchViewModel(
+            parseWish: { _ in
+                parseCount += 1
+                return noMovieFilters
+            },
+            searchByFilters: { _ in
+                searchCount += 1
+                return []
+            },
+            searchByText: { _, _ in
+                searchCount += 1
+                return []
+            },
+            currentYear: 2025
+        )
+        viewModel.wish = String(repeating: "😀", count: 201)
+
+        await viewModel.search()
+
+        #expect(parseCount == 0)
+        #expect(searchCount == 0)
+        #expect(viewModel.state == .failed)
+        #expect(viewModel.errorMessage.contains("200"))
+    }
+
+    @Test
+    func wishWith200UnicodeScalarsCanBeSearched() async {
+        var receivedQuery = ""
+        let viewModel = WishSearchViewModel(
+            parseWish: { _ in noMovieFilters },
+            searchByFilters: { _ in
+                Issue.record("Empty filters should use text search.")
+                return []
+            },
+            searchByText: { query, _ in
+                receivedQuery = query
+                return []
+            },
+            currentYear: 2025
+        )
+        viewModel.wish = String(repeating: "😀", count: 200)
+
+        await viewModel.search()
+
+        #expect(receivedQuery.unicodeScalars.count == 200)
+        #expect(viewModel.state == .loaded)
+    }
+
+    @Test
     func nextSearchForgetsThePlainSearchReason() async {
         var parseCount = 0
         let viewModel = WishSearchViewModel(

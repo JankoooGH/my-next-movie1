@@ -118,6 +118,10 @@ struct SearchView: View {
     }
 
     private func askAI() {
+        guard !viewModel.query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            isShowingAIResults = false
+            return
+        }
         wishViewModel.wish = viewModel.query
         isShowingAIResults = true
         Task { await wishViewModel.search() }

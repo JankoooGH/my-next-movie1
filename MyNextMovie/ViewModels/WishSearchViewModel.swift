@@ -1,6 +1,8 @@
 import Foundation
 import Observation
 
+let maxWishUnicodeScalars = 200
+
 @Observable
 final class WishSearchViewModel {
     var wish = ""
@@ -32,12 +34,27 @@ final class WishSearchViewModel {
     }
 
     var canSearch: Bool {
-        !wish.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !isLoading
+        !wish.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && wish.unicodeScalars.count <= maxWishUnicodeScalars
+            && !isLoading
     }
 
     func search() async {
         let trimmedWish = wish.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedWish.isEmpty else {
+            movies = []
+            errorMessage = ""
+            filters = noMovieFilters
+            plainSearchReason = ""
+            state = .idle
+            return
+        }
+        guard wish.unicodeScalars.count <= maxWishUnicodeScalars else {
+            movies = []
+            errorMessage = "Your description must be 200 characters or fewer."
+            filters = noMovieFilters
+            plainSearchReason = ""
+            state = .failed
             return
         }
 

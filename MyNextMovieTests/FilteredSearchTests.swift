@@ -103,6 +103,19 @@ struct FilteredSearchTests {
     }
 
     @Test
+    func unknownKeywordsDoNotTriggerDiscoverForYearOnly() async throws {
+        let fetcher = TMDBFetchRecorder { _ in idResponse(nil) }
+
+        let results = try await searchMoviesByFilters(
+            movieFilters(fromYear: 2000, keywords: ["unknown topic"]),
+            fetch: fetcher.search
+        )
+
+        #expect(results.isEmpty)
+        #expect(!fetcher.requests.contains { $0.path == tmdbPathDiscoverMovies })
+    }
+
+    @Test
     func unknownKeywordNextToGenreStillSearches() async throws {
         let fetcher = TMDBFetchRecorder { request in
             if request.path == tmdbPathSearchKeywords {
@@ -120,6 +133,27 @@ struct FilteredSearchTests {
         let discover = try #require(fetcher.requests.first { $0.path == tmdbPathDiscoverMovies })
         #expect(requestValue(discover, named: tmdbGenreParameter) == String(genreIdComedy))
         #expect(requestValue(discover, named: tmdbKeywordsParameter) == nil)
+    }
+
+    @Test
+    func unknownKeywordNextToKnownKeywordUsesOnlyKnownId() async throws {
+        let fetcher = TMDBFetchRecorder { request in
+            guard request.path == tmdbPathSearchKeywords else {
+                return try movieResponse([testMovies[0]])
+            }
+            return requestValue(request, named: "query") == "known topic"
+                ? idResponse(123)
+                : idResponse(nil)
+        }
+
+        let results = try await searchMoviesByFilters(
+            movieFilters(keywords: ["unknown topic", "known topic"]),
+            fetch: fetcher.search
+        )
+
+        #expect(results == [testMovies[0]])
+        let discover = try #require(fetcher.requests.first { $0.path == tmdbPathDiscoverMovies })
+        #expect(requestValue(discover, named: tmdbKeywordsParameter) == "123")
     }
 
     @Test

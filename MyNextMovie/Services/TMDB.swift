@@ -144,6 +144,11 @@ func searchMoviesByFilters(
     if !filters.people.isEmpty && personIds.contains(noTMDBId) {
         return []
     }
+    if !filters.keywords.isEmpty
+        && keywordIds.allSatisfy({ $0 == noTMDBId })
+        && filters.genreIds.isEmpty {
+        return []
+    }
 
     let request = tmdbDiscoverRequest(filters, personIds: personIds, keywordIds: keywordIds)
     guard !request.parameters.isEmpty else {
@@ -174,11 +179,12 @@ func tmdbDiscoverRequest(
             )
         )
     }
-    if !keywordIds.isEmpty {
+    let validKeywordIds = keywordIds.filter { $0 != noTMDBId }
+    if !validKeywordIds.isEmpty {
         parameters.append(
             URLQueryItem(
                 name: tmdbKeywordsParameter,
-                value: keywordIds.map { String($0) }.joined(separator: "|")
+                value: validKeywordIds.map { String($0) }.joined(separator: "|")
             )
         )
     }
