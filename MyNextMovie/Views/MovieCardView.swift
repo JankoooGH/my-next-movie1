@@ -39,7 +39,13 @@ struct MovieCardView: View {
 }
 
 #Preview {
-    MovieCardView(movie: sampleMovies[0])
-        .frame(width: 170)
-        .padding()
+    PopularMoviesPreview { movies in
+        if let movie = movies.first {
+            MovieCardView(movie: movie)
+                .frame(width: 170)
+                .padding()
+        } else {
+            ContentUnavailableView("No movies", systemImage: symbolNameMovies)
+        }
+    }
 }

@@ -1,3 +1,4 @@
+import SwiftData
 import SwiftUI
 
 private let backdropHeight: CGFloat = 440
@@ -9,17 +10,81 @@ private let posterShadowOffset: CGFloat = 10
 
 struct MovieDetailView: View {
     let movie: Movie
+    @State private var viewModel: MovieDetailViewModel
+    @State private var isShowingCinemas = false
+
+    init(movie: Movie, loadDetails: @escaping MovieDetailsLoader) {
+        self.movie = movie
+        _viewModel = State(
+            initialValue: MovieDetailViewModel(movieId: movie.id, loadDetails: loadDetails)
+        )
+    }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: spacingExtraLarge) {
                 MovieBackdrop(movie: movie)
-                MovieInfo(movie: movie).padding(.horizontal)
+                MovieInfo(movie: movie, details: viewModel.details).padding(.horizontal)
+                nowInCinemasButton.padding(.horizontal)
+                detailContent.padding(.horizontal)
             }
             .padding(.bottom, spacingHuge)
         }
         .ignoresSafeArea(edges: .top)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            SaveMovieButton(movie: movie)
+        }
+        .task { await viewModel.loadIfNeeded() }
+        .sheet(isPresented: $isShowingCinemas) {
+            let cinemaMapViewModel = CinemaMapViewModel(
+                cinemas: wroclawCinemas,
+                findUserLocation: findUserLocation,
+                lastKnownLocation: lastKnownUserLocation
+            )
+            CinemaMapView(
+                viewModel: cinemaMapViewModel,
+                findRoute: findMapKitRoute,
+                placement: .sheet
+            )
+        }
+    }
+
+    @ViewBuilder
+    private var nowInCinemasButton: some View {
+        if isInCinemas(viewModel.details, regionCode: watchRegionCode, today: .now) {
+            Button {
+                isShowingCinemas = true
+            } label: {
+                VStack(alignment: .leading, spacing: spacingSmall) {
+                    Label("Now in Cinemas", systemImage: symbolNameCinema)
+                        .font(.headline)
+                    Text("See the cinemas near you. Showtimes are on each cinema's website.")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(spacingLarge)
+                .background(.quaternary, in: RoundedRectangle(cornerRadius: posterCornerRadius))
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    @ViewBuilder
+    private var detailContent: some View {
+        switch viewModel.state {
+        case .idle, .loading:
+            ProgressView()
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, spacingLarge)
+        case .loaded:
+            MovieDetailSections(details: viewModel.details)
+        case .failed:
+            ErrorView(title: "Could not load movie details", message: viewModel.errorMessage) {
+                Task { await viewModel.load() }
+            }
+        }
     }
 }
 
@@ -68,12 +133,14 @@ private struct BlurredPoster: View {
 /// Title, year and rating, genres and overview under the backdrop.
 private struct MovieInfo: View {
     let movie: Movie
+    let details: MovieDetails
 
     var body: some View {
         VStack(alignment: .leading, spacing: spacingLarge) {
             heading
             GenreRow(genreIds: knownGenreIds(movie))
             overview
+            director
         }
     }
 
@@ -81,18 +148,39 @@ private struct MovieInfo: View {
         VStack(alignment: .leading, spacing: spacingSmall) {
             Text(movie.title)
                 .font(.system(.largeTitle, design: .serif, weight: .bold))
-            Text(yearAndRating(movie))
+            if !details.tagline.isEmpty {
+                Text(details.tagline)
+                    .font(.subheadline.italic())
+                    .foregroundStyle(.secondary)
+            }
+            Text(movieFactsLine(movie, details, regionCode: watchRegionCode))
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
         }
     }
 
+    @ViewBuilder
     private var overview: some View {
-        VStack(alignment: .leading, spacing: spacingSmall) {
-            Text("Overview")
-                .font(.headline)
-            Text(movie.overview)
-                .foregroundStyle(.secondary)
+        if !movie.overview.isEmpty {
+            VStack(alignment: .leading, spacing: spacingSmall) {
+                Text("Overview")
+                    .font(.headline)
+                Text(movie.overview)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var director: some View {
+        let names = directorNames(details)
+        if !names.isEmpty {
+            VStack(alignment: .leading, spacing: spacingSmall) {
+                Text("Directed by")
+                    .font(.headline)
+                Text(names)
+                    .foregroundStyle(.secondary)
+            }
         }
     }
 }
@@ -114,7 +202,14 @@ private struct GenreRow: View {
 }
 
 #Preview {
-    NavigationStack {
-        MovieDetailView(movie: sampleMovies[0])
+    PopularMoviesPreview { movies in
+        if let movie = movies.first {
+            NavigationStack {
+                MovieDetailView(movie: movie, loadDetails: fetchMovieDetails)
+            }
+        } else {
+            ContentUnavailableView("No movies", systemImage: symbolNameMovies)
+        }
     }
+    .modelContainer(for: storedModelTypes, inMemory: true)
 }

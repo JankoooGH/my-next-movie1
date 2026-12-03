@@ -90,6 +90,12 @@ private struct PosterArt: View {
 }
 
 #Preview {
-    PosterView(movie: sampleMovies[0])
-        .frame(width: 180)
+    PopularMoviesPreview { movies in
+        if let movie = movies.first {
+            PosterView(movie: movie)
+                .frame(width: 180)
+        } else {
+            ContentUnavailableView("No movies", systemImage: symbolNameMovies)
+        }
+    }
 }

@@ -1,19 +1,26 @@
+import SwiftData
 import SwiftUI
 
 private let gridMinimumColumnWidth: CGFloat = 150
+private let placeholderMovieCount = 6
+private let placeholderMovieTitle = "Movie title"
 
 struct MovieListView: View {
     @State private var viewModel: MovieListViewModel
+    let loadDetails: MovieDetailsLoader
 
-    init(viewModel: MovieListViewModel) {
+    init(viewModel: MovieListViewModel, loadDetails: @escaping MovieDetailsLoader) {
         _viewModel = State(initialValue: viewModel)
+        self.loadDetails = loadDetails
     }
 
     var body: some View {
         NavigationStack {
             content
                 .navigationTitle("My Next Movie")
-                .navigationDestination(for: Movie.self) { movie in MovieDetailView(movie: movie) }
+                .navigationDestination(for: Movie.self) {
+                    MovieDetailView(movie: $0, loadDetails: loadDetails)
+                }
         }
         .task { await viewModel.loadIfNeeded() }
     }
@@ -32,9 +39,9 @@ struct MovieListView: View {
         }
     }
 
-    /// Sample movies drawn as gray shapes while the real ones load.
+    /// Placeholder movies drawn as gray shapes while the real ones load.
     private var loadingGrid: some View {
-        MovieGrid(title: "Popular", movies: sampleMovies)
+        MovieGrid(title: "Popular", movies: makePlaceholderMovies())
             .redacted(reason: .placeholder)
             .allowsHitTesting(false)
     }
@@ -49,7 +56,21 @@ struct MovieListView: View {
     }
 }
 
-private struct MovieGrid: View {
+private func makePlaceholderMovies() -> [Movie] {
+    return (0..<placeholderMovieCount).map { id in
+        Movie(
+            id: id,
+            title: placeholderMovieTitle,
+            overview: "",
+            releaseDate: "",
+            posterPath: nil,
+            voteAverage: 0,
+            genreIds: []
+        )
+    }
+}
+
+struct MovieGrid: View {
     let title: String
     let movies: [Movie]
 
@@ -89,5 +110,9 @@ private struct MovieGridItem: View {
 }
 
 #Preview {
-    MovieListView(viewModel: MovieListViewModel(loadMovies: loadSampleMovies))
+    MovieListView(
+        viewModel: MovieListViewModel(loadMovies: fetchPopularMovies),
+        loadDetails: fetchMovieDetails
+    )
+    .modelContainer(for: storedModelTypes, inMemory: true)
 }

@@ -22,7 +22,13 @@ struct RatingBadge: View {
 }
 
 #Preview {
-    RatingBadge(movie: sampleMovies[0])
-        .padding()
-        .background(.gray)
+    PopularMoviesPreview { movies in
+        if let movie = movies.first {
+            RatingBadge(movie: movie)
+                .padding()
+                .background(.gray)
+        } else {
+            ContentUnavailableView("No movies", systemImage: symbolNameMovies)
+        }
+    }
 }
